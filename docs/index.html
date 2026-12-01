@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>aws-kiro Notes</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0d1117;
+      color: #e6edf3;
+      min-height: 100vh;
+      padding: 2rem;
+    }
+    h1 {
+      font-size: 1.8rem;
+      margin-bottom: 0.4rem;
+      color: #58a6ff;
+    }
+    .subtitle {
+      color: #8b949e;
+      margin-bottom: 2rem;
+      font-size: 0.95rem;
+    }
+    .api-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      padding: 0.3rem 0.8rem;
+      border-radius: 20px;
+      background: #161b22;
+      border: 1px solid #30363d;
+      margin-bottom: 2rem;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #3fb950; }
+    .dot.red { background: #f85149; }
+    form {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      padding: 1.5rem;
+      max-width: 560px;
+      margin-bottom: 2rem;
+    }
+    form h2 { font-size: 1rem; margin-bottom: 1rem; color: #8b949e; text-transform: uppercase; letter-spacing: 0.05em; }
+    input, textarea {
+      width: 100%;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      color: #e6edf3;
+      padding: 0.6rem 0.8rem;
+      font-size: 0.95rem;
+      margin-bottom: 0.8rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input:focus, textarea:focus { border-color: #58a6ff; }
+    textarea { height: 80px; resize: vertical; }
+    button {
+      background: #238636;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 0.6rem 1.2rem;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button:hover { background: #2ea043; }
+    #notes-list { max-width: 560px; }
+    .note-card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+      margin-bottom: 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 1rem;
+    }
+    .note-card h3 { font-size: 1rem; color: #58a6ff; margin-bottom: 0.3rem; }
+    .note-card p { font-size: 0.9rem; color: #8b949e; }
+    .del-btn {
+      background: transparent;
+      border: 1px solid #f8514940;
+      color: #f85149;
+      border-radius: 6px;
+      padding: 0.3rem 0.7rem;
+      font-size: 0.8rem;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.2s;
+      flex-shrink: 0;
+    }
+    .del-btn:hover { background: #f8514920; }
+    .empty { color: #8b949e; font-size: 0.95rem; }
+    #api-url-note {
+      max-width: 560px;
+      background: #161b22;
+      border: 1px solid #e3b34140;
+      border-radius: 8px;
+      padding: 0.8rem 1rem;
+      font-size: 0.85rem;
+      color: #e3b341;
+      margin-bottom: 1.5rem;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <h1>📝 aws-kiro Notes</h1>
+  <p class="subtitle">App con FastAPI + MongoDB Atlas + GitHub Pages</p>
+
+  <div class="api-status">
+    <span class="dot" id="dot"></span>
+    <span id="status-text">Conectando a la API…</span>
+  </div>
+
+  <div id="api-url-note">
+    ⚠️ Configurá la URL de la API: abrí la consola del navegador y ejecutá
+    <code>localStorage.setItem('apiUrl','https://TU-APP.railway.app')</code>
+    luego recargá.
+  </div>
+
+  <form id="note-form">
+    <h2>Nueva nota</h2>
+    <input id="title" type="text" placeholder="Título" required />
+    <textarea id="content" placeholder="Contenido…" required></textarea>
+    <button type="submit">Guardar</button>
+  </form>
+
+  <div id="notes-list"></div>
+
+  <script>
+    // La URL de la API se puede sobrescribir con localStorage para no tocar el HTML
+    const API = localStorage.getItem('apiUrl') || 'https://aws-kiro-api.up.railway.app';
+    const dot = document.getElementById('dot');
+    const statusText = document.getElementById('status-text');
+    const apiNote = document.getElementById('api-url-note');
+
+    async function checkStatus() {
+      try {
+        const r = await fetch(API + '/');
+        if (r.ok) {
+          dot.classList.remove('red');
+          statusText.textContent = 'API conectada (' + API + ')';
+        } else { throw new Error(); }
+      } catch {
+        dot.classList.add('red');
+        statusText.textContent = 'API no disponible';
+        apiNote.style.display = 'block';
+      }
+    }
+
+    async function loadNotes() {
+      const list = document.getElementById('notes-list');
+      try {
+        const r = await fetch(API + '/notes');
+        const notes = await r.json();
+        if (notes.length === 0) {
+          list.innerHTML = '<p class="empty">No hay notas todavía.</p>';
+          return;
+        }
+        list.innerHTML = notes.map(n => `
+          <div class="note-card">
+            <div>
+              <h3>${escHtml(n.title)}</h3>
+              <p>${escHtml(n.content)}</p>
+            </div>
+            <button class="del-btn" onclick="deleteNote('${n.id}')">Eliminar</button>
+          </div>
+        `).join('');
+      } catch { list.innerHTML = '<p class="empty">No se pudieron cargar las notas.</p>'; }
+    }
+
+    async function deleteNote(id) {
+      await fetch(API + '/notes/' + id, { method: 'DELETE' });
+      loadNotes();
+    }
+
+    document.getElementById('note-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const title = document.getElementById('title').value.trim();
+      const content = document.getElementById('content').value.trim();
+      await fetch(API + '/notes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, content })
+      });
+      e.target.reset();
+      loadNotes();
+    });
+
+    function escHtml(s) {
+      return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    checkStatus();
+    loadNotes();
+  </script>
+</body>
+</html>
